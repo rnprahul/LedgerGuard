@@ -262,6 +262,8 @@ export const App: React.FC = () => {
       onSearchChange={setSearchQuery}
       isolatedDbName={authSession.tenantContext?.databaseName}
       tenantName={authSession.user.tenantName}
+      tenantId={authSession.user.tenantId}
+      isolationZone={authSession.tenantContext?.profile?.isolationZone}
       onSignOut={handleSignOut}
       onDismissNotification={handleDismissNotification}
       onClearAllNotifications={handleClearAllNotifications}

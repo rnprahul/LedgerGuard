@@ -224,3 +224,18 @@ export interface CreateBillingTransactionResponse {
   lockEngine: string;
   acidMode: string;
 }
+
+export interface GatewayCapabilities {
+  auth: string;
+  tenantIsolation: string;
+  distributedLock: 'redis' | 'memory-fallback' | string;
+  idempotentLedger: string;
+}
+
+export interface GatewayHealthResponse {
+  success: boolean;
+  service: string;
+  status: string;
+  capabilities: GatewayCapabilities;
+  timestamp: string;
+}

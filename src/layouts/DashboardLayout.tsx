@@ -12,6 +12,8 @@ interface DashboardLayoutProps {
   onSearchChange: (q: string) => void;
   isolatedDbName?: string;
   tenantName?: string;
+  tenantId?: string;
+  isolationZone?: string;
   onSignOut?: () => void;
   onDismissNotification?: (id: string) => void;
   onClearAllNotifications?: () => void;
@@ -27,6 +29,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   onSearchChange,
   isolatedDbName,
   tenantName,
+  tenantId,
+  isolationZone,
   onSignOut,
   onDismissNotification,
   onClearAllNotifications,
@@ -65,6 +69,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           onSearchChange={onSearchChange}
           onNavigate={onNavigate}
           isolatedDbName={isolatedDbName}
+          tenantId={tenantId}
+          tenantName={tenantName}
+          isolationZone={isolationZone}
           onSignOut={onSignOut}
           onDismissNotification={onDismissNotification}
           onClearAllNotifications={onClearAllNotifications}

@@ -4,7 +4,8 @@ import {
   BillingSummaryResponse, 
   BillingTransactionsResponse, 
   CreateBillingTransactionPayload, 
-  CreateBillingTransactionResponse 
+  CreateBillingTransactionResponse,
+  GatewayHealthResponse
 } from '../types';
 
 const TOKEN_KEY = 'ledgerguard_token';
@@ -204,4 +205,65 @@ export async function submitBillingTransaction(
     data: json.data as CreateBillingTransactionResponse,
     replayed: isReplayed,
   };
+}
+
+/**
+ * Probes the live API Gateway via GET /api/v1/health and measures round-trip latency in milliseconds
+ */
+export async function fetchGatewayHealth(): Promise<{
+  health: GatewayHealthResponse;
+  latencyMs: number;
+}> {
+  const startTime = performance.now();
+  try {
+    const response = await fetch('/api/v1/health', {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+    const latencyMs = Math.max(1, Math.round(performance.now() - startTime));
+
+    const json = (await response.json().catch(() => null)) as GatewayHealthResponse | null;
+
+    if (!response.ok || !json || !json.success) {
+      return {
+        health: {
+          success: false,
+          service: 'LedgerGuard API Gateway',
+          status: 'degraded',
+          capabilities: {
+            auth: 'unavailable',
+            tenantIsolation: 'unavailable',
+            distributedLock: 'unknown',
+            idempotentLedger: 'unavailable',
+          },
+          timestamp: new Date().toISOString(),
+        },
+        latencyMs,
+      };
+    }
+
+    return {
+      health: json,
+      latencyMs,
+    };
+  } catch {
+    const latencyMs = Math.max(1, Math.round(performance.now() - startTime));
+    return {
+      health: {
+        success: false,
+        service: 'LedgerGuard API Gateway',
+        status: 'unreachable',
+        capabilities: {
+          auth: 'unreachable',
+          tenantIsolation: 'unreachable',
+          distributedLock: 'unreachable',
+          idempotentLedger: 'unreachable',
+        },
+        timestamp: new Date().toISOString(),
+      },
+      latencyMs,
+    };
+  }
 }

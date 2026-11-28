@@ -18,6 +18,8 @@ import {
 import { NotificationItem, UserProfile, NavigationPage } from '../types';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from '../context/ThemeContext';
+import { fetchGatewayHealth } from '../services/api';
+import { TelemetryModal } from './TelemetryModal';
 
 interface HeaderProps {
   onOpenMobileMenu: () => void;
@@ -27,6 +29,9 @@ interface HeaderProps {
   onSearchChange: (q: string) => void;
   onNavigate: (page: NavigationPage) => void;
   isolatedDbName?: string;
+  tenantId?: string;
+  tenantName?: string;
+  isolationZone?: string;
   onSignOut?: () => void;
   onDismissNotification?: (id: string) => void;
   onClearAllNotifications?: () => void;
@@ -40,17 +45,38 @@ export const Header: React.FC<HeaderProps> = ({
   onSearchChange,
   onNavigate,
   isolatedDbName,
+  tenantId,
+  tenantName,
+  isolationZone,
   onSignOut,
   onDismissNotification,
   onClearAllNotifications
 }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [showTelemetryModal, setShowTelemetryModal] = useState(false);
+  const [telemetryLatency, setTelemetryLatency] = useState<number | null>(null);
+  const [isGatewayHealthy, setIsGatewayHealthy] = useState<boolean | null>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
   const unreadCount = notifications.filter(n => !n.read).length;
   const { theme, isDark, toggleTheme } = useTheme();
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchGatewayHealth().then(res => {
+      if (isMounted) {
+        setTelemetryLatency(res.latencyMs);
+        setIsGatewayHealthy(res.health.status === 'healthy');
+      }
+    }).catch(() => {
+      if (isMounted) {
+        setIsGatewayHealthy(false);
+      }
+    });
+    return () => { isMounted = false; };
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -102,27 +128,22 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       <div className="header-right">
-        {/* Live Isolated Database Enclave Pill */}
-        {isolatedDbName ? (
-          <div 
-            className="demo-pill-badge" 
-            style={{ 
-              backgroundColor: '#ecfdf5', 
-              borderColor: '#a7f3d0', 
-              color: '#065f46',
-              fontFamily: 'var(--font-mono)'
-            }}
-            title="Authenticated connection active to dynamic tenant-isolated database"
-          >
-            <Database size={12} color="#10b981" />
-            <span>DB: {isolatedDbName}</span>
-          </div>
-        ) : (
-          <div className="demo-pill-badge" title="Frontend preview with local state mock engine">
-            <span className="demo-pill-dot" />
-            <span>SIMULATION MODE</span>
-          </div>
-        )}
+        {/* Clickable Live Gateway & Enclave Telemetry Pill */}
+        <button 
+          type="button" 
+          className="telemetry-header-pill"
+          onClick={() => setShowTelemetryModal(true)}
+          title="Click to inspect live Gateway capabilities, Enclave DB status, and latency telemetry"
+        >
+          <span className={`telemetry-pulse-dot ${isGatewayHealthy === false ? 'degraded' : 'healthy'}`} />
+          <Database size={13} className="telemetry-pill-icon" />
+          <span className="telemetry-pill-db">{isolatedDbName ? `DB: ${isolatedDbName}` : 'SIMULATION MODE'}</span>
+          {telemetryLatency !== null && (
+            <span className="telemetry-latency-tag">
+              {telemetryLatency}ms
+            </span>
+          )}
+        </button>
 
         {/* Theme Toggle Button */}
         <ThemeToggle />
@@ -335,6 +356,17 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
       </div>
+
+      {/* Live Gateway & Enclave Telemetry Modal */}
+      <TelemetryModal
+        isOpen={showTelemetryModal}
+        onClose={() => setShowTelemetryModal(false)}
+        tenantId={tenantId}
+        tenantName={tenantName}
+        isolatedDbName={isolatedDbName}
+        isolationZone={isolationZone}
+        userProfile={userProfile}
+      />
     </header>
   );
 };
