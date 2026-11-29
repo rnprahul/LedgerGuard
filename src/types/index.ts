@@ -155,6 +155,15 @@ export interface TenantContextData {
   }>;
 }
 
+export interface UpdateTenantProfilePayload {
+  monthlyQuotaUsd?: number;
+  isolationZone?: string;
+}
+
+export interface UpdateTenantProfileResponse {
+  profile: TenantContextData['profile'];
+}
+
 export interface AuthSession {
   token: string;
   user: AuthUser;

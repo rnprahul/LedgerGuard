@@ -48,6 +48,44 @@ interface BannerNotice {
 const generateIdempotencyKey = () => 
   `idem_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 
+const SAMPLE_BATCH_TEMPLATES: Array<{
+  type: LedgerTransactionType;
+  amountUsd: number;
+  counterparty: string;
+  description: string;
+}> = [
+  {
+    type: 'CREDIT',
+    amountUsd: 50000.00,
+    counterparty: 'Stripe Treasury Settlement',
+    description: 'Inbound treasury merchant sweep and collateral allocation',
+  },
+  {
+    type: 'CHARGE',
+    amountUsd: 12450.75,
+    counterparty: 'AWS Nitro Enclave Compute',
+    description: 'Confidential EC2 enclave compute cluster monthly reservation',
+  },
+  {
+    type: 'ESCROW_HOLD',
+    amountUsd: 8500.00,
+    counterparty: 'Cloudflare Zero-Trust Gateway',
+    description: 'Escrow deposit for global edge cryptographic egress and mTLS tunnel',
+  },
+  {
+    type: 'CHARGE',
+    amountUsd: 6200.50,
+    counterparty: 'Snowflake Analytics Warehouse',
+    description: 'Real-time financial telemetry & query data warehouse processing',
+  },
+  {
+    type: 'SETTLEMENT',
+    amountUsd: 8500.00,
+    counterparty: 'Anthropic Enterprise API',
+    description: 'Settlement release for automated risk analysis & model inference tokens',
+  },
+];
+
 export const BillingLedger: React.FC<BillingLedgerProps> = ({
   entries = [],
   onShowToast
@@ -77,6 +115,10 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
   const [lastSubmittedKey, setLastSubmittedKey] = useState<string | null>(null);
   const [simulateFailure, setSimulateFailure] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Batch Seeding State
+  const [isSeedingBatch, setIsSeedingBatch] = useState(false);
+  const [seedProgress, setSeedProgress] = useState(0);
 
   // Notification Banner
   const [banner, setBanner] = useState<BannerNotice | null>(null);
@@ -220,6 +262,49 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
     }
   };
 
+  // Seed sample batch handler
+  const handleSeedSampleBatch = async () => {
+    setIsSeedingBatch(true);
+    setSeedProgress(1);
+
+    try {
+      for (let i = 0; i < SAMPLE_BATCH_TEMPLATES.length; i++) {
+        setSeedProgress(i + 1);
+        const item = SAMPLE_BATCH_TEMPLATES[i];
+        const key = `idem_${Date.now()}_batch_${i + 1}_${Math.random().toString(36).substring(2, 6)}`;
+        await submitBillingTransaction(
+          {
+            type: item.type,
+            amountUsd: item.amountUsd,
+            counterparty: item.counterparty,
+            description: item.description,
+            simulateFailure: false,
+          },
+          key
+        );
+      }
+
+      await loadBillingData();
+      setBanner({
+        type: 'success',
+        title: '✓ Sample Ledger Batch Committed (5 Atomic Transactions)',
+        message: 'Successfully seeded 5 distinct double-entry transactions with unique cryptographic idempotency keys into your isolated database.',
+        details: 'Enterprise account balance, settled volume, and double-entry transaction counts have been updated in real-time.',
+      });
+      onShowToast('Successfully seeded 5 sample ledger transactions into live enclave database!');
+    } catch (err: any) {
+      setBanner({
+        type: 'error',
+        title: 'Batch Seeding Error',
+        message: err?.message || 'Failed to complete all batch transactions',
+      });
+      onShowToast(`Batch seeding error: ${err?.message || 'Transaction rejected'}`);
+    } finally {
+      setIsSeedingBatch(false);
+      setSeedProgress(0);
+    }
+  };
+
   // Export CSV
   const handleExportCSV = () => {
     if (isLiveDb && liveTransactions.length > 0) {
@@ -352,6 +437,21 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
           >
             <Download size={16} />
             <span>Export CSV</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={handleSeedSampleBatch}
+            disabled={isSeedingBatch}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+            title="Sequentially fire 5 realistic, distinct transactions with unique idempotency keys"
+          >
+            {isSeedingBatch ? (
+              <RefreshCw size={14} className="spin" />
+            ) : (
+              <Zap size={15} color="var(--primary)" />
+            )}
+            <span>{isSeedingBatch ? `Seeding ${seedProgress}/5...` : 'Seed Sample Batch (5 Tx)'}</span>
           </button>
           <button
             type="button"

@@ -1,6 +1,8 @@
 import { 
   AuthUser, 
   TenantContextData, 
+  UpdateTenantProfilePayload,
+  UpdateTenantProfileResponse,
   BillingSummaryResponse, 
   BillingTransactionsResponse, 
   CreateBillingTransactionPayload, 
@@ -123,6 +125,20 @@ export async function fetchTenantContext(): Promise<TenantContextData> {
   return apiFetch<TenantContextData>('/api/v1/tenant/context', {
     method: 'GET',
   });
+}
+
+/**
+ * Updates tenant profile configuration (monthly quota and/or isolation zone)
+ * via PATCH /api/v1/tenant/profile and returns refreshed tenant context and audit logs.
+ */
+export async function updateTenantProfile(
+  payload: UpdateTenantProfilePayload
+): Promise<TenantContextData> {
+  await apiFetch<UpdateTenantProfileResponse>('/api/v1/tenant/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  return fetchTenantContext();
 }
 
 /**
