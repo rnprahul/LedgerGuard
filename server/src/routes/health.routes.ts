@@ -20,6 +20,7 @@ router.get('/', (_req: Request, res: Response) => {
       tenantIsolation: 'claim-enforced',
       distributedLock: redisStatus.mode,
       idempotentLedger: 'enforced',
+      analyticsPipeline: 'mongodb-aggregation',
     },
     timestamp: new Date().toISOString(),
   });
