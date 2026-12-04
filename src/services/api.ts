@@ -7,7 +7,9 @@ import {
   BillingTransactionsResponse, 
   CreateBillingTransactionPayload, 
   CreateBillingTransactionResponse,
-  GatewayHealthResponse
+  GatewayHealthResponse,
+  AnalyticsRange,
+  FinancialAnalyticsResponse
 } from '../types';
 
 const TOKEN_KEY = 'ledgerguard_token';
@@ -171,6 +173,21 @@ export async function fetchBillingTransactions(params?: {
   return apiFetch<BillingTransactionsResponse>(endpoint, {
     method: 'GET',
   });
+}
+
+/**
+ * Fetches live MongoDB $facet financial analytics for the authenticated tenant
+ * via GET /api/v1/analytics/financials?range=${range}
+ */
+export async function fetchFinancialAnalytics(
+  range: AnalyticsRange = '30d'
+): Promise<FinancialAnalyticsResponse> {
+  return apiFetch<FinancialAnalyticsResponse>(
+    `/api/v1/analytics/financials?range=${encodeURIComponent(range)}`,
+    {
+      method: 'GET',
+    }
+  );
 }
 
 /**

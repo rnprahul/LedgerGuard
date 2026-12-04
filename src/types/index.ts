@@ -171,7 +171,13 @@ export interface AuthSession {
 }
 
 export type LedgerTransactionType = 'CHARGE' | 'CREDIT' | 'ESCROW_HOLD' | 'SETTLEMENT';
-export type LedgerTransactionStatus = 'COMMITTED' | 'ROLLED_BACK' | 'PENDING';
+export type LedgerTransactionStatus =
+  | 'SETTLED'
+  | 'PENDING_ESCROW'
+  | 'ROLLED_BACK'
+  | 'FAILED'
+  | 'COMMITTED'
+  | 'PENDING';
 
 export interface LedgerTransactionItem {
   _id?: string;
@@ -239,6 +245,7 @@ export interface GatewayCapabilities {
   tenantIsolation: string;
   distributedLock: 'redis' | 'memory-fallback' | string;
   idempotentLedger: string;
+  analyticsPipeline?: string;
 }
 
 export interface GatewayHealthResponse {
@@ -247,4 +254,62 @@ export interface GatewayHealthResponse {
   status: string;
   capabilities: GatewayCapabilities;
   timestamp: string;
+}
+
+export type AnalyticsRange = '7d' | '30d' | '90d';
+
+export interface AnalyticsKpis {
+  totalTransactions: number;
+  grossVolumeUsd: number;
+  totalFeesUsd: number;
+  avgTransactionUsd: number;
+  totalInflowsUsd: number;
+  totalOutflowsUsd: number;
+  netCashflowUsd: number;
+  quotaUtilizationPercent: number;
+}
+
+export interface AnalyticsByTypeItem {
+  type: LedgerTransactionType;
+  count: number;
+  totalAmountUsd: number;
+  totalFeeUsd: number;
+}
+
+export interface AnalyticsDailySeriesItem {
+  date: string;
+  inflowUsd: number;
+  outflowUsd: number;
+  netUsd: number;
+  txCount: number;
+}
+
+export interface AnalyticsTopCounterpartyItem {
+  counterparty: string;
+  count: number;
+  totalVolumeUsd: number;
+  lastTxAt: string;
+}
+
+export interface FinancialAnalyticsResponse {
+  hasLiveData: boolean;
+  range: AnalyticsRange;
+  startDate: string;
+  endDate: string;
+  databaseName: string;
+  kpis: AnalyticsKpis;
+  byType: AnalyticsByTypeItem[];
+  dailySeries: AnalyticsDailySeriesItem[];
+  topCounterparties: AnalyticsTopCounterpartyItem[];
+  accountSnapshot: {
+    tenantId: string;
+    currency: string;
+    settledBalanceUsd: number;
+    pendingEscrowUsd: number;
+    totalSettledVolumeUsd: number;
+    transactionCount: number;
+    monthlyQuotaUsd: number;
+    quotaUtilizationPercent: number;
+    updatedAt?: string;
+  };
 }
