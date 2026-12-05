@@ -55,6 +55,11 @@ export interface ILedgerTransaction extends Document {
   actorEmail: string;
   lockEngine: LockEngineType;
   acidMode: AcidModeType;
+  sequenceNumber: number;
+  prevHash: string;
+  entryHash: string;
+  rsaSignature: string;
+  signatureAlgorithm: string;
   createdAt: Date;
 }
 
@@ -271,6 +276,31 @@ const LedgerTransactionSchema = new Schema<ILedgerTransaction>(
       type: String,
       enum: ['mongodb-replica-session', 'compensating-standalone'],
       required: true,
+    },
+    sequenceNumber: {
+      type: Number,
+      default: 1,
+      index: true,
+    },
+    prevHash: {
+      type: String,
+      default: 'GENESIS',
+      trim: true,
+    },
+    entryHash: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    rsaSignature: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    signatureAlgorithm: {
+      type: String,
+      default: 'RSA-SHA256',
+      trim: true,
     },
     createdAt: {
       type: Date,

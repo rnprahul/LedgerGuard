@@ -7,6 +7,7 @@ import authRoutes from './modules/auth/auth.routes';
 import tenantRoutes from './modules/tenant/tenant.routes';
 import billingRoutes from './modules/billing/billing.routes';
 import analyticsRoutes from './modules/analytics/analytics.routes';
+import securityRoutes from './modules/security/security.routes';
 import { errorHandler, AppError } from './middleware/errorHandler';
 
 const app: Application = express();
@@ -44,6 +45,7 @@ app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/tenant', tenantRoutes);
 app.use('/api/v1/billing', billingRoutes);
 app.use('/api/v1/analytics', analyticsRoutes);
+app.use('/api/v1/security', securityRoutes);
 
 // Catch-all 404 handler for undefined routes
 app.use((req: Request, _res: Response, next: NextFunction) => {

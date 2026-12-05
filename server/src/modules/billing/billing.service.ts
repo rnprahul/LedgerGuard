@@ -10,6 +10,7 @@ import {
 import { TenantDatabaseResult } from '../../config/tenantDb';
 import { withDistributedLock } from '../../utils/distributedLock';
 import { AppError } from '../../middleware/errorHandler';
+import { computeLedgerEntryHash, signHashWithRsa } from '../../utils/cryptoLedger';
 
 export interface ExecuteTransactionParams {
   tenantDb: TenantDatabaseResult;
@@ -293,6 +294,39 @@ export const executeIdempotentTransaction = async (
           ? 'mongodb-replica-session'
           : 'compensating-standalone';
 
+        // Fetch latest signed committed transaction to continue hash chain
+        let prevTxQuery = tenantDb.models.LedgerTransaction.findOne({
+          tenantId: authUser.tenantId,
+          status: { $in: ['SETTLED', 'PENDING_ESCROW'] },
+          entryHash: { $exists: true, $ne: '' },
+        })
+          .sort({ sequenceNumber: -1, createdAt: -1 })
+          .lean();
+        if (session) {
+          prevTxQuery = prevTxQuery.session(session);
+        }
+        const prevTx = await prevTxQuery;
+
+        const sequenceNumber =
+          prevTx && typeof prevTx.sequenceNumber === 'number'
+            ? prevTx.sequenceNumber + 1
+            : 1;
+        const prevHash = prevTx && prevTx.entryHash ? prevTx.entryHash : 'GENESIS';
+        const trimmedCounterparty = payload.counterparty.trim();
+
+        const entryHash = computeLedgerEntryHash({
+          transactionId,
+          idempotencyKey,
+          tenantId: authUser.tenantId,
+          type: payload.type,
+          amountUsd: amount,
+          feeUsd: fee,
+          netAmountUsd: netAmount,
+          counterparty: trimmedCounterparty,
+          prevHash,
+        });
+        const rsaSignature = signHashWithRsa(entryHash);
+
         const txPayload = {
           transactionId,
           idempotencyKey,
@@ -301,7 +335,7 @@ export const executeIdempotentTransaction = async (
           amountUsd: amount,
           feeUsd: fee,
           netAmountUsd: netAmount,
-          counterparty: payload.counterparty.trim(),
+          counterparty: trimmedCounterparty,
           description: payload.description?.trim() || '',
           status: txStatus,
           balanceBeforeUsd: balanceBefore,
@@ -309,6 +343,11 @@ export const executeIdempotentTransaction = async (
           actorEmail: authUser.email,
           lockEngine: 'memory' as const, // will be populated from lock wrapper
           acidMode,
+          sequenceNumber,
+          prevHash,
+          entryHash,
+          rsaSignature,
+          signatureAlgorithm: 'RSA-SHA256',
           createdAt: new Date(),
         };
 

@@ -21,6 +21,7 @@ router.get('/', (_req: Request, res: Response) => {
       distributedLock: redisStatus.mode,
       idempotentLedger: 'enforced',
       analyticsPipeline: 'mongodb-aggregation',
+      cryptographicAudit: 'rsa2048-sha256-chain',
     },
     timestamp: new Date().toISOString(),
   });

@@ -13,6 +13,8 @@ tsconfig.tsbuildinfo
 server/.env
 server/.env.*
 !server/.env.example
+server/.keys/
+.keys/
 
 # Logs
 npm-debug.log*
