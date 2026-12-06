@@ -271,6 +271,10 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
       for (let i = 0; i < SAMPLE_BATCH_TEMPLATES.length; i++) {
         setSeedProgress(i + 1);
         const item = SAMPLE_BATCH_TEMPLATES[i];
+        const daysAgo = SAMPLE_BATCH_TEMPLATES.length - 1 - i; // day -4, -3, -2, -1, today
+        const timestampOverride = new Date(
+          Date.now() - daysAgo * 24 * 60 * 60 * 1000
+        ).toISOString();
         const key = `idem_${Date.now()}_batch_${i + 1}_${Math.random().toString(36).substring(2, 6)}`;
         await submitBillingTransaction(
           {
@@ -279,6 +283,7 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
             counterparty: item.counterparty,
             description: item.description,
             simulateFailure: false,
+            timestampOverride,
           },
           key
         );
@@ -288,8 +293,8 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
       setBanner({
         type: 'success',
         title: '✓ Sample Ledger Batch Committed (5 Atomic Transactions)',
-        message: 'Successfully seeded 5 distinct double-entry transactions with unique cryptographic idempotency keys into your isolated database.',
-        details: 'Enterprise account balance, settled volume, and double-entry transaction counts have been updated in real-time.',
+        message: 'Successfully seeded 5 distinct double-entry transactions spread chronologically across the past 5 days with unique cryptographic idempotency keys.',
+        details: 'Enterprise account balance, settled volume, RSA-2048 hash-chain links, and multi-day analytics curves have been updated in real-time.',
       });
       onShowToast('Successfully seeded 5 sample ledger transactions into live enclave database!');
     } catch (err: any) {

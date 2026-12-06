@@ -23,6 +23,7 @@ export interface ExecuteTransactionParams {
     description?: string;
     feeUsd?: number;
     simulateFailure?: boolean;
+    timestampOverride?: string;
   };
 }
 
@@ -327,6 +328,10 @@ export const executeIdempotentTransaction = async (
         });
         const rsaSignature = signHashWithRsa(entryHash);
 
+        const txTimestamp = payload.timestampOverride
+          ? new Date(payload.timestampOverride)
+          : new Date();
+
         const txPayload = {
           transactionId,
           idempotencyKey,
@@ -348,7 +353,7 @@ export const executeIdempotentTransaction = async (
           entryHash,
           rsaSignature,
           signatureAlgorithm: 'RSA-SHA256',
-          createdAt: new Date(),
+          createdAt: txTimestamp,
         };
 
         const [txDoc] = await tenantDb.models.LedgerTransaction.create([txPayload], {

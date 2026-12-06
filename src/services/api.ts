@@ -9,7 +9,11 @@ import {
   CreateBillingTransactionResponse,
   GatewayHealthResponse,
   AnalyticsRange,
-  FinancialAnalyticsResponse
+  FinancialAnalyticsResponse,
+  SecurityOverviewResponse,
+  ChainVerificationResult,
+  TamperSimulationResponse,
+  RestoreTamperResponse
 } from '../types';
 
 const TOKEN_KEY = 'ledgerguard_token';
@@ -188,6 +192,44 @@ export async function fetchFinancialAnalytics(
       method: 'GET',
     }
   );
+}
+
+/**
+ * Fetches live cryptographic security overview & audit logs via GET /api/v1/security/overview
+ */
+export async function fetchSecurityOverview(): Promise<SecurityOverviewResponse> {
+  return apiFetch<SecurityOverviewResponse>('/api/v1/security/overview', {
+    method: 'GET',
+  });
+}
+
+/**
+ * Verifies the SHA-256 hash chain and RSA-2048 signatures across the tenant's ledger
+ * via POST /api/v1/security/verify-chain
+ */
+export async function verifyLedgerChain(): Promise<ChainVerificationResult> {
+  return apiFetch<ChainVerificationResult>('/api/v1/security/verify-chain', {
+    method: 'POST',
+  });
+}
+
+/**
+ * Simulates a silent database tamper (+$9,999.00) on the latest signed transaction
+ * via POST /api/v1/security/simulate-tamper
+ */
+export async function simulateLedgerTamper(): Promise<TamperSimulationResponse> {
+  return apiFetch<TamperSimulationResponse>('/api/v1/security/simulate-tamper', {
+    method: 'POST',
+  });
+}
+
+/**
+ * Restores tampered transaction amount(s) to original values via POST /api/v1/security/restore-tamper
+ */
+export async function restoreLedgerTamper(): Promise<RestoreTamperResponse> {
+  return apiFetch<RestoreTamperResponse>('/api/v1/security/restore-tamper', {
+    method: 'POST',
+  });
 }
 
 /**

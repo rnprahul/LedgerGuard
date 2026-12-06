@@ -10,6 +10,12 @@ const RANGE_DAYS: Record<AnalyticsRange, number> = {
   '90d': 90,
 };
 
+const DAILY_SERIES_PAD_DAYS: Record<AnalyticsRange, number> = {
+  '7d': 7,
+  '30d': 14,
+  '90d': 30,
+};
+
 export interface AnalyticsKpis {
   totalTransactions: number;
   grossVolumeUsd: number;
@@ -264,6 +270,30 @@ export const getTenantFinancialAnalytics = async (
       ? 100
       : 0;
 
+  // Pad dailySeries across a continuous multi-day sequence ending on today's UTC date
+  // so charts render smooth flowing curves even when transactions occur on a single day.
+  const padDays = DAILY_SERIES_PAD_DAYS[range];
+  const dailyMap = new Map<string, AnalyticsDailySeriesItem>();
+  for (let offset = padDays - 1; offset >= 0; offset--) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - offset));
+    const dateKey = d.toISOString().slice(0, 10);
+    dailyMap.set(dateKey, {
+      date: dateKey,
+      inflowUsd: 0,
+      outflowUsd: 0,
+      netUsd: 0,
+      txCount: 0,
+    });
+  }
+
+  for (const row of facet.dailySeries) {
+    dailyMap.set(row.date, row);
+  }
+
+  const paddedDailySeries = Array.from(dailyMap.values()).sort((a, b) =>
+    a.date.localeCompare(b.date)
+  );
+
   return {
     hasLiveData: totalTransactions > 0,
     range,
@@ -281,7 +311,7 @@ export const getTenantFinancialAnalytics = async (
       quotaUtilizationPercent,
     },
     byType: facet.byType,
-    dailySeries: facet.dailySeries,
+    dailySeries: paddedDailySeries,
     topCounterparties: facet.topCounterparties,
     accountSnapshot: {
       tenantId,

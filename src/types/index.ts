@@ -231,6 +231,7 @@ export interface CreateBillingTransactionPayload {
   description?: string;
   feeUsd?: number;
   simulateFailure?: boolean;
+  timestampOverride?: string;
 }
 
 export interface CreateBillingTransactionResponse {
@@ -246,6 +247,7 @@ export interface GatewayCapabilities {
   distributedLock: 'redis' | 'memory-fallback' | string;
   idempotentLedger: string;
   analyticsPipeline?: string;
+  cryptographicAudit?: string;
 }
 
 export interface GatewayHealthResponse {
@@ -312,4 +314,51 @@ export interface FinancialAnalyticsResponse {
     quotaUtilizationPercent: number;
     updatedAt?: string;
   };
+}
+
+export interface TenantAuditLogItem {
+  _id?: string;
+  action: string;
+  actorEmail: string;
+  tenantId: string;
+  metadata: Record<string, any>;
+  timestamp: string;
+}
+
+export interface SecurityOverviewResponse {
+  databaseName: string;
+  cipherSuite: string;
+  publicKeyFingerprint: string;
+  publicKeyPem: string;
+  chainHeadHash: string;
+  signedTransactionCount: number;
+  recentAuditLogs: TenantAuditLogItem[];
+}
+
+export interface ChainVerificationResult {
+  valid: boolean;
+  verifiedCount: number;
+  totalCount: number;
+  chainHeadHash: string;
+  publicKeyFingerprint: string;
+  brokenAt?: {
+    transactionId: string;
+    sequenceNumber: number;
+    reason: 'PREV_HASH_MISMATCH' | 'HASH_MISMATCH' | 'SIGNATURE_INVALID';
+  };
+}
+
+export interface TamperSimulationResponse {
+  transactionId: string;
+  sequenceNumber: number;
+  originalAmountUsd: number;
+  tamperedAmountUsd: number;
+}
+
+export interface RestoreTamperResponse {
+  restoredCount: number;
+  restoredTransactions: Array<{
+    transactionId: string;
+    restoredAmountUsd: number;
+  }>;
 }

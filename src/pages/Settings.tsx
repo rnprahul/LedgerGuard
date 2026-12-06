@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   User, 
   Shield, 
@@ -8,11 +8,17 @@ import {
   Copy, 
   Check,
   Sun,
-  Moon
+  Moon,
+  Database,
+  Lock,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
-import { UserProfile } from '../types';
+import { UserProfile, TenantContextData, SecurityOverviewResponse } from '../types';
 import { DemoDisclaimer } from '../components/DemoDisclaimer';
+import { Badge } from '../components/Badge';
 import { useTheme } from '../context/ThemeContext';
+import { fetchTenantContext, fetchSecurityOverview } from '../services/api';
 
 interface SettingsProps {
   userProfile: UserProfile;
@@ -30,8 +36,32 @@ export const Settings: React.FC<SettingsProps> = ({
   const [settlementCycle, setSettlementCycle] = useState('Daily Batch');
   const [circuitOptimization, setCircuitOptimization] = useState('High Throughput (Groth16)');
   const [alertThreshold, setAlertThreshold] = useState('85%');
-  const [copiedKey, setCopiedKey] = useState(false);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [showPublicKeyPem, setShowPublicKeyPem] = useState(false);
+
+  // Live enclave & cryptographic identity state
+  const [tenantContext, setTenantContext] = useState<TenantContextData | null>(null);
+  const [securityOverview, setSecurityOverview] = useState<SecurityOverviewResponse | null>(null);
+
   const { theme, isDark, setTheme } = useTheme();
+
+  useEffect(() => {
+    let isMounted = true;
+    Promise.allSettled([fetchTenantContext(), fetchSecurityOverview()]).then(
+      ([tenantRes, securityRes]) => {
+        if (!isMounted) return;
+        if (tenantRes.status === 'fulfilled') {
+          setTenantContext(tenantRes.value);
+        }
+        if (securityRes.status === 'fulfilled') {
+          setSecurityOverview(securityRes.value);
+        }
+      }
+    );
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const handleSavePreferences = (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,11 +69,11 @@ export const Settings: React.FC<SettingsProps> = ({
     onShowToast('Settings and preferences successfully saved to local session!');
   };
 
-  const handleCopyMockKey = () => {
-    navigator.clipboard.writeText('lg_live_sec_zk_99847192837192834710293847');
-    setCopiedKey(true);
-    onShowToast('Simulated API Key copied to clipboard');
-    setTimeout(() => setCopiedKey(false), 2000);
+  const handleCopy = (value: string, label: string) => {
+    navigator.clipboard.writeText(value);
+    setCopiedField(label);
+    onShowToast(`${label} copied to clipboard`);
+    setTimeout(() => setCopiedField(null), 2000);
   };
 
   return (
@@ -52,7 +82,7 @@ export const Settings: React.FC<SettingsProps> = ({
       <div className="page-header">
         <div className="page-title-group">
           <h1>Platform Settings</h1>
-          <p>Configure user security profile, zero-knowledge verification rules, and billing engine presets</p>
+          <p>Authenticated enclave configuration, RSA-2048 identity, and billing preferences</p>
         </div>
         <div className="page-actions">
           <button 
@@ -66,9 +96,203 @@ export const Settings: React.FC<SettingsProps> = ({
         </div>
       </div>
 
-      <DemoDisclaimer message="SIMULATED CONFIGURATION: Preference changes persist in local React state for your current dashboard evaluation session." />
+      {!tenantContext && (
+        <DemoDisclaimer message="SIMULATED CONFIGURATION: Preference changes persist in local React state for your current dashboard evaluation session." />
+      )}
 
       <form id="settings-form" onSubmit={handleSavePreferences} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+        {/* Live Authenticated Enclave Details Card */}
+        {tenantContext && (
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <div className="card-title">
+                  <Database size={18} color="#10b981" />
+                  <span>Authenticated Enclave Context</span>
+                </div>
+                <div className="card-subtitle">
+                  Live multi-tenant database & quota parameters resolved from <code>GET /api/v1/tenant/context</code>
+                </div>
+              </div>
+              <span
+                className="demo-pill-badge"
+                style={{
+                  backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                  borderColor: 'rgba(16, 185, 129, 0.3)',
+                  color: 'var(--success)',
+                }}
+              >
+                <span className="demo-pill-dot" style={{ backgroundColor: 'var(--success)' }} />
+                LIVE DB
+              </span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1rem' }}>
+              <div style={{ padding: '0.875rem 1rem', backgroundColor: 'var(--bg-surface-alt)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>Tenant ID & Organization</div>
+                <div className="mono-text" style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+                  {tenantContext.profile.tenantId}
+                </div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                  {tenantContext.profile.organizationName}
+                </div>
+              </div>
+
+              <div style={{ padding: '0.875rem 1rem', backgroundColor: 'var(--bg-surface-alt)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>Isolated Database</div>
+                <div className="mono-text" style={{ fontWeight: 700, color: '#10b981' }}>
+                  {tenantContext.databaseName}
+                </div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                  Claim-enforced connection
+                </div>
+              </div>
+
+              <div style={{ padding: '0.875rem 1rem', backgroundColor: 'var(--bg-surface-alt)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>Plan & Enclave Status</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '2px' }}>
+                  <span style={{ fontWeight: 700, fontSize: '0.875rem', color: 'var(--text-main)' }}>
+                    {tenantContext.profile.plan}
+                  </span>
+                  <Badge status={tenantContext.profile.status} />
+                </div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                  <Lock size={11} color="var(--primary)" />
+                  <span>{tenantContext.profile.isolationZone}</span>
+                </div>
+              </div>
+
+              <div style={{ padding: '0.875rem 1rem', backgroundColor: 'var(--bg-surface-alt)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>Monthly Enclave Quota</div>
+                <div className="mono-text" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--primary)' }}>
+                  ${tenantContext.profile.monthlyQuotaUsd.toLocaleString('en-US')} USD
+                </div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                  Editable in Tenants Management
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Live Cryptographic Key Metadata Card */}
+        {securityOverview && (
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <div className="card-title">
+                  <Key size={18} color="var(--primary)" />
+                  <span>Cryptographic Signing Key & Hash-Chain Identity</span>
+                </div>
+                <div className="card-subtitle">
+                  Active asymmetric signing material retrieved from <code>GET /api/v1/security/overview</code>
+                </div>
+              </div>
+              <span
+                className="demo-pill-badge"
+                style={{
+                  backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                  borderColor: 'rgba(16, 185, 129, 0.3)',
+                  color: 'var(--success)',
+                }}
+              >
+                {securityOverview.cipherSuite}
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1rem' }}>
+                <div className="form-group">
+                  <label>RSA-2048 Public Key Fingerprint (SHA-256)</label>
+                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                    <input
+                      type="text"
+                      readOnly
+                      value={securityOverview.publicKeyFingerprint}
+                      className="mono-text"
+                      style={{ backgroundColor: 'var(--bg-surface-alt)' }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleCopy(securityOverview.publicKeyFingerprint, 'Public Key Fingerprint')}
+                    >
+                      {copiedField === 'Public Key Fingerprint' ? <Check size={14} /> : <Copy size={14} />}
+                      <span>{copiedField === 'Public Key Fingerprint' ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label>Active Ledger Chain Head Hash ({securityOverview.signedTransactionCount} signed tx)</label>
+                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                    <input
+                      type="text"
+                      readOnly
+                      value={securityOverview.chainHeadHash}
+                      className="mono-text"
+                      style={{ backgroundColor: 'var(--bg-surface-alt)' }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleCopy(securityOverview.chainHeadHash, 'Chain Head Hash')}
+                    >
+                      {copiedField === 'Chain Head Hash' ? <Check size={14} /> : <Copy size={14} />}
+                      <span>{copiedField === 'Chain Head Hash' ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setShowPublicKeyPem(!showPublicKeyPem)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                >
+                  {showPublicKeyPem ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  <span>{showPublicKeyPem ? 'Hide RSA Public Key PEM' : 'Show RSA Public Key PEM'}</span>
+                </button>
+
+                {showPublicKeyPem && (
+                  <div style={{ marginTop: '0.75rem', padding: '0.875rem', backgroundColor: 'var(--bg-surface-alt)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                      <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-main)' }}>
+                        RSA-2048 Public Key (SPKI PEM)
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ padding: '0.2rem 0.5rem', fontSize: '0.6875rem' }}
+                        onClick={() => handleCopy(securityOverview.publicKeyPem, 'RSA Public Key PEM')}
+                      >
+                        {copiedField === 'RSA Public Key PEM' ? <Check size={12} /> : <Copy size={12} />}
+                        <span>Copy PEM</span>
+                      </button>
+                    </div>
+                    <pre
+                      className="mono-text"
+                      style={{
+                        margin: 0,
+                        maxHeight: '150px',
+                        overflowY: 'auto',
+                        fontSize: '0.71875rem',
+                        lineHeight: 1.45,
+                        color: 'var(--text-secondary)',
+                        whiteSpace: 'pre-wrap',
+                      }}
+                    >
+                      {securityOverview.publicKeyPem}
+                    </pre>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Appearance & Color Theme Card */}
         <div className="card">
           <div className="card-header">
@@ -292,10 +516,10 @@ export const Settings: React.FC<SettingsProps> = ({
                 <button 
                   type="button" 
                   className="btn btn-secondary btn-sm"
-                  onClick={handleCopyMockKey}
+                  onClick={() => handleCopy('lg_live_sec_zk_99847192837192834710293847', 'Simulated API Key')}
                 >
-                  {copiedKey ? <Check size={14} /> : <Copy size={14} />}
-                  <span>{copiedKey ? 'Copied' : 'Copy'}</span>
+                  {copiedField === 'Simulated API Key' ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copiedField === 'Simulated API Key' ? 'Copied' : 'Copy'}</span>
                 </button>
               </div>
             </div>
