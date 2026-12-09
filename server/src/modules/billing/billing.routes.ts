@@ -16,6 +16,14 @@ const VALID_TRANSACTION_TYPES: LedgerTransactionType[] = [
   'SETTLEMENT',
 ];
 
+const MAX_TRANSACTION_AMOUNT_USD = 10_000_000;
+
+const hasAtMostTwoDecimals = (value: number): boolean => {
+  const scaled = value * 100;
+  const rounded = Math.round(scaled);
+  return Number.isInteger(rounded) && Math.abs(scaled - rounded) < 1e-6;
+};
+
 const router = Router();
 
 // Enforce authentication gateway and isolated database attachment on all billing endpoints
@@ -130,19 +138,36 @@ router.post('/transactions', async (req: Request, res: Response, next: NextFunct
     );
   }
 
-  if (typeof amountUsd !== 'number' || !Number.isFinite(amountUsd) || amountUsd < 0.01) {
+  if (
+    typeof amountUsd !== 'number' ||
+    !Number.isFinite(amountUsd) ||
+    amountUsd < 0.01 ||
+    amountUsd > MAX_TRANSACTION_AMOUNT_USD ||
+    !hasAtMostTwoDecimals(amountUsd)
+  ) {
     return next(
       new AppError(
-        "'amountUsd' must be a finite positive number >= 0.01",
+        "'amountUsd' must be a finite number between 0.01 and 10,000,000 with at most 2 decimal places",
         400,
         'VALIDATION_ERROR'
       )
     );
   }
 
-  if (!counterparty || typeof counterparty !== 'string' || !counterparty.trim()) {
+  if (typeof counterparty !== 'string') {
     return next(
-      new AppError("'counterparty' must be a non-empty string", 400, 'VALIDATION_ERROR')
+      new AppError("'counterparty' must be a string", 400, 'VALIDATION_ERROR')
+    );
+  }
+
+  const trimmedCounterparty = counterparty.trim();
+  if (trimmedCounterparty.length < 2 || trimmedCounterparty.length > 120) {
+    return next(
+      new AppError(
+        "'counterparty' must be between 2 and 120 characters after trimming",
+        400,
+        'VALIDATION_ERROR'
+      )
     );
   }
 
@@ -150,11 +175,32 @@ router.post('/transactions', async (req: Request, res: Response, next: NextFunct
     return next(new AppError("'description' must be a string", 400, 'VALIDATION_ERROR'));
   }
 
+  const trimmedDescription = description !== undefined ? description.trim() : undefined;
+  if (trimmedDescription !== undefined && trimmedDescription.length > 300) {
+    return next(
+      new AppError(
+        "'description' must not exceed 300 characters after trimming",
+        400,
+        'VALIDATION_ERROR'
+      )
+    );
+  }
+
   if (
     feeUsd !== undefined &&
-    (typeof feeUsd !== 'number' || !Number.isFinite(feeUsd) || feeUsd < 0)
+    (typeof feeUsd !== 'number' ||
+      !Number.isFinite(feeUsd) ||
+      feeUsd < 0 ||
+      !hasAtMostTwoDecimals(feeUsd) ||
+      feeUsd >= amountUsd)
   ) {
-    return next(new AppError("'feeUsd' must be a non-negative number", 400, 'VALIDATION_ERROR'));
+    return next(
+      new AppError(
+        "'feeUsd' must be a finite non-negative number with at most 2 decimal places and strictly less than 'amountUsd'",
+        400,
+        'VALIDATION_ERROR'
+      )
+    );
   }
 
   if (simulateFailure !== undefined && typeof simulateFailure !== 'boolean') {
@@ -198,8 +244,8 @@ router.post('/transactions', async (req: Request, res: Response, next: NextFunct
       payload: {
         type,
         amountUsd,
-        counterparty: counterparty.trim(),
-        description: description?.trim(),
+        counterparty: trimmedCounterparty,
+        description: trimmedDescription,
         feeUsd,
         simulateFailure,
         timestampOverride,
