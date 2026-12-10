@@ -120,10 +120,23 @@ export const computeRequestHash = (payload: {
 export const executeIdempotentTransaction = async (
   params: ExecuteTransactionParams
 ): Promise<TransactionExecutionResult> => {
-  const { tenantDb, authUser, idempotencyKey, payload } = params;
+  const { tenantDb, authUser, idempotencyKey: rawIdempotencyKey, payload } = params;
 
-  if (!idempotencyKey || typeof idempotencyKey !== 'string') {
-    throw new AppError('A valid idempotencyKey is required for ledger mutations', 400, 'IDEMPOTENCY_KEY_REQUIRED');
+  if (typeof rawIdempotencyKey !== 'string') {
+    throw new AppError("'idempotencyKey' must be a non-empty string", 400, 'VALIDATION_ERROR');
+  }
+
+  const idempotencyKey = rawIdempotencyKey.trim();
+  if (
+    idempotencyKey.length < 4 ||
+    idempotencyKey.length > 128 ||
+    /[\s\x00-\x1f\x7f]/.test(idempotencyKey)
+  ) {
+    throw new AppError(
+      "'idempotencyKey' must be 4-128 characters long and contain no whitespace or control characters",
+      400,
+      'VALIDATION_ERROR'
+    );
   }
 
   if (!payload.amountUsd || payload.amountUsd < 0.01) {
