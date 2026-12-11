@@ -86,8 +86,11 @@ interface AggregationFacetResult {
   topCounterparties: AnalyticsCounterpartyItem[];
 }
 
-const roundUsd = (value: number | undefined | null): number =>
-  Number((value ?? 0).toFixed(2));
+const roundUsd = (value?: number | null): number =>
+  Math.round((typeof value === 'number' && Number.isFinite(value) ? value : 0) * 100) / 100;
+
+const toSafeCount = (value?: number | null): number =>
+  typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
 
 /**
  * Computes financial analytics for an isolated tenant database using a single-round-trip
@@ -258,20 +261,25 @@ export const getTenantFinancialAnalytics = async (
   };
 
   const rawKpi = facet.kpiTotals[0];
-  const totalTransactions = rawKpi?.totalTransactions ?? 0;
+  const totalTransactions = toSafeCount(rawKpi?.totalTransactions);
   const totalInflowsUsd = roundUsd(rawKpi?.totalInflowsUsd);
   const totalOutflowsUsd = roundUsd(rawKpi?.totalOutflowsUsd);
-  const monthlyQuotaUsd = profile?.monthlyQuotaUsd ?? 250000;
+  const netCashflowUsd = roundUsd(totalInflowsUsd - totalOutflowsUsd);
+
+  const rawQuota = profile?.monthlyQuotaUsd;
+  const monthlyQuotaUsd =
+    typeof rawQuota === 'number' && Number.isFinite(rawQuota)
+      ? Math.max(0, roundUsd(rawQuota))
+      : 250000;
 
   const quotaUtilizationPercent =
-    monthlyQuotaUsd > 0
-      ? Math.min(100, Number(((totalOutflowsUsd / monthlyQuotaUsd) * 100).toFixed(2)))
-      : totalOutflowsUsd > 0
-      ? 100
+    Number.isFinite(monthlyQuotaUsd) && monthlyQuotaUsd > 0
+      ? Math.min(100, Math.max(0, roundUsd((totalOutflowsUsd / monthlyQuotaUsd) * 100)))
       : 0;
 
   // Pad dailySeries across a continuous multi-day sequence ending on today's UTC date
-  // so charts render smooth flowing curves even when transactions occur on a single day.
+  // so charts render smooth flowing curves even when transactions occur on a single day
+  // or when an enclave has zero transactions.
   const padDays = DAILY_SERIES_PAD_DAYS[range];
   const dailyMap = new Map<string, AnalyticsDailySeriesItem>();
   for (let offset = padDays - 1; offset >= 0; offset--) {
@@ -287,11 +295,36 @@ export const getTenantFinancialAnalytics = async (
   }
 
   for (const row of facet.dailySeries) {
-    dailyMap.set(row.date, row);
+    if (!row?.date || typeof row.date !== 'string') continue;
+    const inflowUsd = roundUsd(row.inflowUsd);
+    const outflowUsd = roundUsd(row.outflowUsd);
+    dailyMap.set(row.date, {
+      date: row.date,
+      inflowUsd,
+      outflowUsd,
+      netUsd: roundUsd(inflowUsd - outflowUsd),
+      txCount: toSafeCount(row.txCount),
+    });
   }
 
   const paddedDailySeries = Array.from(dailyMap.values()).sort((a, b) =>
     a.date.localeCompare(b.date)
+  );
+
+  const normalizedByType: AnalyticsByTypeItem[] = facet.byType.map((item) => ({
+    type: item.type,
+    count: toSafeCount(item.count),
+    totalAmountUsd: roundUsd(item.totalAmountUsd),
+    totalFeeUsd: roundUsd(item.totalFeeUsd),
+  }));
+
+  const normalizedTopCounterparties: AnalyticsCounterpartyItem[] = facet.topCounterparties.map(
+    (cp) => ({
+      counterparty: cp.counterparty,
+      count: toSafeCount(cp.count),
+      totalVolumeUsd: roundUsd(cp.totalVolumeUsd),
+      lastTxAt: cp.lastTxAt,
+    })
   );
 
   return {
@@ -307,19 +340,19 @@ export const getTenantFinancialAnalytics = async (
       avgTransactionUsd: roundUsd(rawKpi?.avgTransactionUsd),
       totalInflowsUsd,
       totalOutflowsUsd,
-      netCashflowUsd: roundUsd(totalInflowsUsd - totalOutflowsUsd),
+      netCashflowUsd,
       quotaUtilizationPercent,
     },
-    byType: facet.byType,
+    byType: normalizedByType,
     dailySeries: paddedDailySeries,
-    topCounterparties: facet.topCounterparties,
+    topCounterparties: normalizedTopCounterparties,
     accountSnapshot: {
       tenantId,
       currency: account.currency,
       settledBalanceUsd: roundUsd(account.settledBalanceUsd),
       pendingEscrowUsd: roundUsd(account.pendingEscrowUsd),
       totalSettledVolumeUsd: roundUsd(account.totalSettledVolumeUsd),
-      transactionCount: account.transactionCount,
+      transactionCount: toSafeCount(account.transactionCount),
       monthlyQuotaUsd,
       quotaUtilizationPercent,
       updatedAt: account.updatedAt,
