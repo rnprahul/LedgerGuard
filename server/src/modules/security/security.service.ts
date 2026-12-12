@@ -15,9 +15,11 @@ export interface ChainBreakInfo {
 export interface VerifyChainResult {
   valid: boolean;
   verifiedCount: number;
+  legacySkippedCount: number;
   totalCount: number;
   chainHeadHash: string;
   publicKeyFingerprint: string;
+  summary: string;
   brokenAt?: ChainBreakInfo;
 }
 
@@ -70,12 +72,14 @@ export const verifyTenantLedgerChain = async (
 
   let expectedPrevHash = 'GENESIS';
   let verifiedCount = 0;
+  let legacySkippedCount = 0;
   let chainHeadHash = 'GENESIS';
   let brokenAt: ChainBreakInfo | undefined;
 
   for (const tx of transactions) {
     // Ignore legacy pre-Week-4 rows that do not carry a cryptographic entryHash
     if (!tx.entryHash) {
+      legacySkippedCount += 1;
       continue;
     }
 
@@ -126,6 +130,13 @@ export const verifyTenantLedgerChain = async (
   }
 
   const valid = !brokenAt;
+  const summary = brokenAt
+    ? `Tamper detected at sequence #${brokenAt.sequenceNumber} (${brokenAt.transactionId}): ${brokenAt.reason}`
+    : verifiedCount === 0
+    ? legacySkippedCount > 0
+      ? `Chain initialized at GENESIS (0 signed entries; ${legacySkippedCount} legacy unsigned row(s) skipped)`
+      : 'Chain initialized at GENESIS (0 signed transactions in enclave)'
+    : `Verified ${verifiedCount} chained ${verifiedCount === 1 ? 'entry' : 'entries'} against RSA-2048 public key`;
 
   await tenantDb.models.TenantAuditLog.create({
     action: valid ? 'LEDGER_CHAIN_VERIFIED' : 'LEDGER_TAMPER_DETECTED',
@@ -134,9 +145,11 @@ export const verifyTenantLedgerChain = async (
     metadata: {
       valid,
       verifiedCount,
+      legacySkippedCount,
       totalCount: transactions.length,
       chainHeadHash,
       publicKeyFingerprint,
+      summary,
       ...(brokenAt ? { brokenAt } : {}),
     },
     timestamp: new Date(),
@@ -145,9 +158,11 @@ export const verifyTenantLedgerChain = async (
   return {
     valid,
     verifiedCount,
+    legacySkippedCount,
     totalCount: transactions.length,
     chainHeadHash,
     publicKeyFingerprint,
+    summary,
     ...(brokenAt ? { brokenAt } : {}),
   };
 };

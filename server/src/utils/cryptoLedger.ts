@@ -103,16 +103,24 @@ export const getLedgerKeyMetadata = (): {
  * remain invariant to JavaScript property insertion order.
  */
 export const canonicalStringify = (obj: unknown): string => {
+  if (obj === undefined || typeof obj === 'function' || typeof obj === 'symbol') {
+    return 'null';
+  }
+
   if (obj === null || typeof obj !== 'object') {
     return JSON.stringify(obj);
   }
 
   if (obj instanceof Date) {
-    return JSON.stringify(obj.toISOString());
+    return Number.isNaN(obj.getTime()) ? 'null' : JSON.stringify(obj.toISOString());
   }
 
   if (Array.isArray(obj)) {
-    const items = obj.map((item) => (item === undefined ? 'null' : canonicalStringify(item)));
+    const items = obj.map((item) =>
+      item === undefined || typeof item === 'function' || typeof item === 'symbol'
+        ? 'null'
+        : canonicalStringify(item)
+    );
     return `[${items.join(',')}]`;
   }
 
@@ -122,7 +130,9 @@ export const canonicalStringify = (obj: unknown): string => {
 
   for (const key of sortedKeys) {
     const val = record[key];
-    if (val === undefined) continue;
+    if (val === undefined || typeof val === 'function' || typeof val === 'symbol') {
+      continue;
+    }
     pairs.push(`${JSON.stringify(key)}:${canonicalStringify(val)}`);
   }
 
@@ -160,20 +170,40 @@ export const signHashWithRsa = (entryHash: string): string => {
   return signer.sign(privateKeyPem, 'base64');
 };
 
+const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+
 /**
  * Verifies an RSA-SHA256 base64 signature against an entry hash using the RSA-2048 public key.
+ * Guards against empty, non-string, or malformed base64 inputs without throwing.
  */
 export const verifyHashSignature = (entryHash: string, signature: string): boolean => {
-  if (!entryHash || !signature) {
+  if (typeof entryHash !== 'string' || typeof signature !== 'string') {
+    return false;
+  }
+
+  const trimmedHash = entryHash.trim();
+  const trimmedSig = signature.trim();
+
+  if (
+    !trimmedHash ||
+    !trimmedSig ||
+    trimmedSig.length % 4 !== 0 ||
+    !BASE64_PATTERN.test(trimmedSig)
+  ) {
     return false;
   }
 
   try {
+    const sigBuffer = Buffer.from(trimmedSig, 'base64');
+    if (sigBuffer.length === 0) {
+      return false;
+    }
+
     const { publicKeyPem } = ensureRsaKeypair();
     const verifier = crypto.createVerify('RSA-SHA256');
-    verifier.update(entryHash, 'utf8');
+    verifier.update(trimmedHash, 'utf8');
     verifier.end();
-    return verifier.verify(publicKeyPem, signature, 'base64');
+    return verifier.verify(publicKeyPem, sigBuffer);
   } catch {
     return false;
   }
