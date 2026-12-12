@@ -47,7 +47,20 @@ app.use('/api/v1/billing', billingRoutes);
 app.use('/api/v1/analytics', analyticsRoutes);
 app.use('/api/v1/security', securityRoutes);
 
-// Catch-all 404 handler for undefined routes
+// Catch-all 404 handler for unmatched /api/* routes
+app.use('/api', (_req: Request, res: Response) => {
+  res.status(404).json({
+    success: false,
+    code: 'NOT_FOUND',
+    message: 'Endpoint not found',
+    error: {
+      code: 'NOT_FOUND',
+      message: 'Endpoint not found',
+    },
+  });
+});
+
+// Catch-all 404 handler for any other undefined routes
 app.use((req: Request, _res: Response, next: NextFunction) => {
   next(new AppError(`Cannot ${req.method} ${req.originalUrl} - Route not found`, 404, 'NOT_FOUND'));
 });
