@@ -14,13 +14,15 @@ import {
   X,
   Copy,
   Check,
-  Clock
+  Clock,
+  RotateCcw
 } from 'lucide-react';
 import { 
   LedgerEntry, 
   BillingSummaryResponse,
   LedgerTransactionItem,
   LedgerTransactionType,
+  LedgerTransactionStatus,
   CreateBillingTransactionPayload
 } from '../types';
 import { Badge } from '../components/Badge';
@@ -115,6 +117,7 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
   const [lastSubmittedKey, setLastSubmittedKey] = useState<string | null>(null);
   const [simulateFailure, setSimulateFailure] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formValidationError, setFormValidationError] = useState<string | null>(null);
 
   // Batch Seeding State
   const [isSeedingBatch, setIsSeedingBatch] = useState(false);
@@ -161,7 +164,25 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
       setFormIdempotencyKey(generateIdempotencyKey());
     }
     setSimulateFailure(false);
+    setFormValidationError(null);
     setIsModalOpen(true);
+  };
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() || statusFilter !== 'All' || typeFilter !== 'All'
+  );
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('All');
+    setTypeFilter('All');
+    setCurrentPage(1);
+  };
+
+  const getLiveBadgeStatus = (status: LedgerTransactionStatus): string => {
+    if (status === 'SETTLED' || status === 'COMMITTED') return 'Settled';
+    if (status === 'ROLLED_BACK' || status === 'FAILED') return 'Failed';
+    return 'Processing';
   };
 
   // Replay helper
@@ -190,32 +211,50 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
   // Submit transaction handler
   const handleSubmitTransaction = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormValidationError(null);
 
     const amount = parseFloat(formAmount);
-    if (isNaN(amount) || amount < 0.01) {
-      onShowToast('Error: Amount must be at least $0.01');
+    const scaled = amount * 100;
+    const hasMaxTwoDecimals =
+      Number.isFinite(amount) && Math.abs(scaled - Math.round(scaled)) < 1e-6;
+
+    if (isNaN(amount) || amount < 0.01 || amount > 10_000_000 || !hasMaxTwoDecimals) {
+      setFormValidationError(
+        'Amount must be between $0.01 and $10,000,000.00 with at most 2 decimal places.'
+      );
       return;
     }
 
-    if (!formCounterparty.trim()) {
-      onShowToast('Error: Counterparty is required');
+    const trimmedCounterparty = formCounterparty.trim();
+    if (trimmedCounterparty.length < 2 || trimmedCounterparty.length > 120) {
+      setFormValidationError(
+        'Counterparty organization must be between 2 and 120 characters.'
+      );
       return;
     }
 
-    if (!formIdempotencyKey.trim()) {
-      onShowToast('Error: Idempotency Key is required');
+    const trimmedDescription = formDescription.trim();
+    if (trimmedDescription.length > 300) {
+      setFormValidationError('Description must not exceed 300 characters.');
+      return;
+    }
+
+    const keyToSubmit = formIdempotencyKey.trim();
+    if (keyToSubmit.length < 4 || keyToSubmit.length > 128 || /\s/.test(keyToSubmit)) {
+      setFormValidationError(
+        'Idempotency-Key must be 4-128 characters long with no whitespace.'
+      );
       return;
     }
 
     setIsSubmitting(true);
-    const keyToSubmit = formIdempotencyKey.trim();
 
     try {
       const payload: CreateBillingTransactionPayload = {
         type: formType,
         amountUsd: amount,
-        counterparty: formCounterparty.trim(),
-        description: formDescription.trim() || undefined,
+        counterparty: trimmedCounterparty,
+        description: trimmedDescription || undefined,
         simulateFailure,
       };
 
@@ -670,9 +709,10 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
                 <option value="All">All Statuses</option>
                 {isLiveDb ? (
                   <>
-                    <option value="COMMITTED">COMMITTED</option>
+                    <option value="SETTLED">SETTLED</option>
+                    <option value="PENDING_ESCROW">PENDING_ESCROW</option>
                     <option value="ROLLED_BACK">ROLLED_BACK</option>
-                    <option value="PENDING">PENDING</option>
+                    <option value="FAILED">FAILED</option>
                   </>
                 ) : (
                   <>
@@ -685,21 +725,42 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
               </select>
             </div>
 
+            {hasActiveFilters && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleResetFilters}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.4rem 0.65rem' }}
+                title="Clear search query and filters"
+              >
+                <RotateCcw size={13} />
+                <span>Reset</span>
+              </button>
+            )}
+
             <button
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={loadBillingData}
+              disabled={isLoading}
               title="Refresh ledger records from database"
               style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.4rem 0.65rem' }}
             >
-              <RefreshCw size={14} className={isLoading ? 'spin-animation' : ''} />
-              <span>Refresh</span>
+              <RefreshCw size={14} className={isLoading ? 'spin' : ''} />
+              <span>{isLoading ? 'Refreshing...' : 'Refresh'}</span>
             </button>
           </div>
         </div>
 
         {/* Table */}
-        <div className="table-container" style={{ border: 'none' }}>
+        <div
+          className="table-container"
+          style={{
+            border: 'none',
+            opacity: isLoading && liveTransactions.length > 0 ? 0.65 : 1,
+            transition: 'opacity 150ms ease',
+          }}
+        >
           {isLiveDb ? (
             <table className="data-table">
               <thead>
@@ -715,25 +776,65 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {isLoading ? (
+                {isLoading && liveTransactions.length === 0 ? (
                   <tr>
                     <td colSpan={8} style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-                      Loading live tenant ledger records from MongoDB...
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <RefreshCw size={16} className="spin" />
+                        <span>Loading live tenant ledger records from MongoDB...</span>
+                      </div>
                     </td>
                   </tr>
                 ) : filteredLiveTransactions.length === 0 ? (
                   <tr>
                     <td colSpan={8} style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-                      No ledger transactions found in this tenant database matching filters.
-                      <div style={{ marginTop: '0.75rem' }}>
-                        <button 
-                          type="button" 
-                          className="btn btn-primary btn-sm"
-                          onClick={handleOpenModal}
-                        >
-                          Execute First Transaction
-                        </button>
-                      </div>
+                      {hasActiveFilters ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
+                          <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                            No ledger transactions match your active filters
+                          </div>
+                          <div style={{ fontSize: '0.8125rem' }}>
+                            Clear your search query or filters to view all committed entries.
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={handleResetFilters}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                          >
+                            <RotateCcw size={13} />
+                            <span>Reset Filters</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
+                          <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                            No ledger transactions committed in this enclave yet
+                          </div>
+                          <div style={{ fontSize: '0.8125rem', maxWidth: '460px' }}>
+                            Create an individual double-entry transaction or seed a 5-day sample batch to populate balances, curves, and RSA-2048 hash links.
+                          </div>
+                          <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={handleOpenModal}
+                            >
+                              <Plus size={14} />
+                              <span>Execute First Transaction</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={handleSeedSampleBatch}
+                              disabled={isSeedingBatch}
+                            >
+                              <Zap size={14} color="var(--primary)" />
+                              <span>{isSeedingBatch ? `Seeding ${seedProgress}/5...` : 'Seed Sample Batch (5 Tx)'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ) : (
@@ -806,7 +907,7 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
                           {new Date(tx.createdAt).toLocaleString()}
                         </td>
                         <td>
-                          <Badge status={tx.status === 'COMMITTED' ? 'Settled' : tx.status === 'ROLLED_BACK' ? 'Failed' : 'Processing'} />
+                          <Badge status={getLiveBadgeStatus(tx.status)}>{tx.status}</Badge>
                         </td>
                         <td>
                           <span style={{ 
@@ -977,13 +1078,31 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
               disabled={isSubmitting}
               style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
             >
-              {isSubmitting && <RefreshCw size={14} className="spin-animation" />}
+              {isSubmitting && <RefreshCw size={14} className="spin" />}
               <span>{isSubmitting ? 'Acquiring Lock & Mutating...' : 'Commit Transaction'}</span>
             </button>
           </div>
         }
       >
         <form onSubmit={handleSubmitTransaction} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          {/* Inline Validation Banner */}
+          {formValidationError && (
+            <div style={{
+              padding: '0.7rem 0.9rem',
+              backgroundColor: 'rgba(239, 68, 68, 0.08)',
+              border: '1px solid rgba(239, 68, 68, 0.3)',
+              borderRadius: 'var(--radius-md)',
+              fontSize: '0.8125rem',
+              color: 'var(--danger)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+            }}>
+              <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+              <span>{formValidationError}</span>
+            </div>
+          )}
+
           {/* Header Info Note */}
           <div style={{
             padding: '0.75rem 1rem',
@@ -1028,8 +1147,12 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
                 type="number"
                 step="0.01"
                 min="0.01"
+                max="10000000"
                 value={formAmount}
-                onChange={(e) => setFormAmount(e.target.value)}
+                onChange={(e) => {
+                  setFormAmount(e.target.value);
+                  if (formValidationError) setFormValidationError(null);
+                }}
                 placeholder="2500.00"
                 style={{ width: '100%', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-strong)' }}
                 required
@@ -1045,7 +1168,10 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
             <input
               type="text"
               value={formCounterparty}
-              onChange={(e) => setFormCounterparty(e.target.value)}
+              onChange={(e) => {
+                setFormCounterparty(e.target.value);
+                if (formValidationError) setFormValidationError(null);
+              }}
               placeholder="e.g. Cloudflare Inc, AWS, Stripe Payments"
               style={{ width: '100%', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-strong)' }}
               required
@@ -1059,7 +1185,10 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
             <input
               type="text"
               value={formDescription}
-              onChange={(e) => setFormDescription(e.target.value)}
+              onChange={(e) => {
+                setFormDescription(e.target.value);
+                if (formValidationError) setFormValidationError(null);
+              }}
               placeholder="e.g. Enterprise Edge Routing Monthly Allocation"
               style={{ width: '100%', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-strong)' }}
             />
@@ -1106,7 +1235,10 @@ export const BillingLedger: React.FC<BillingLedgerProps> = ({
                 type="text"
                 className="mono-text"
                 value={formIdempotencyKey}
-                onChange={(e) => setFormIdempotencyKey(e.target.value)}
+                onChange={(e) => {
+                  setFormIdempotencyKey(e.target.value);
+                  if (formValidationError) setFormValidationError(null);
+                }}
                 style={{ 
                   flex: 1, 
                   padding: '0.45rem 0.75rem', 

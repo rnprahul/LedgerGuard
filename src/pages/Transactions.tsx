@@ -9,13 +9,15 @@ import {
   Lock,
   ArrowRight,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  RotateCcw
 } from 'lucide-react';
 import { 
   Transaction, 
   TransactionStatus,
   LedgerTransactionItem,
-  LedgerTransactionType
+  LedgerTransactionType,
+  LedgerTransactionStatus
 } from '../types';
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
@@ -28,6 +30,15 @@ interface TransactionsPageProps {
   onSelectTransaction: (tx: Transaction | null) => void;
   onShowToast: (msg: string) => void;
 }
+
+const formatUsd = (amount: number) =>
+  `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const getLiveBadgeStatus = (status: LedgerTransactionStatus): string => {
+  if (status === 'SETTLED' || status === 'COMMITTED') return 'Settled';
+  if (status === 'ROLLED_BACK' || status === 'FAILED') return 'Failed';
+  return 'Processing';
+};
 
 export const Transactions: React.FC<TransactionsPageProps> = ({
   transactions,
@@ -114,6 +125,17 @@ export const Transactions: React.FC<TransactionsPageProps> = ({
 
   const activeInspection = inspectedLiveTx || selectedTransaction;
 
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() || statusFilter !== 'All' || typeFilter !== 'All'
+  );
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('All');
+    setTypeFilter('All');
+    setCurrentPage(1);
+  };
+
   const handleCloseModal = () => {
     setInspectedLiveTx(null);
     onSelectTransaction(null);
@@ -156,10 +178,11 @@ export const Transactions: React.FC<TransactionsPageProps> = ({
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={loadTransactions}
+            disabled={isLoading}
             style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
           >
-            <RefreshCw size={14} className={isLoading ? 'spin-animation' : ''} />
-            <span>Refresh Registry</span>
+            <RefreshCw size={14} className={isLoading ? 'spin' : ''} />
+            <span>{isLoading ? 'Refreshing...' : 'Refresh Registry'}</span>
           </button>
         </div>
       </div>
@@ -219,9 +242,10 @@ export const Transactions: React.FC<TransactionsPageProps> = ({
                 <option value="All">All Statuses</option>
                 {isLiveDb ? (
                   <>
-                    <option value="COMMITTED">COMMITTED</option>
+                    <option value="SETTLED">SETTLED</option>
+                    <option value="PENDING_ESCROW">PENDING_ESCROW</option>
                     <option value="ROLLED_BACK">ROLLED_BACK</option>
-                    <option value="PENDING">PENDING</option>
+                    <option value="FAILED">FAILED</option>
                   </>
                 ) : (
                   <>
@@ -233,11 +257,31 @@ export const Transactions: React.FC<TransactionsPageProps> = ({
                 )}
               </select>
             </div>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleResetFilters}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.4rem 0.7rem' }}
+                title="Clear search query and active filters"
+              >
+                <RotateCcw size={13} />
+                <span>Reset Filters</span>
+              </button>
+            )}
           </div>
         </div>
 
         {/* Table */}
-        <div className="table-container" style={{ border: 'none' }}>
+        <div
+          className="table-container"
+          style={{
+            border: 'none',
+            opacity: isLoading && liveTransactions.length > 0 ? 0.65 : 1,
+            transition: 'opacity 150ms ease',
+          }}
+        >
           {isLiveDb ? (
             <table className="data-table">
               <thead>
@@ -253,21 +297,51 @@ export const Transactions: React.FC<TransactionsPageProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {isLoading ? (
+                {isLoading && liveTransactions.length === 0 ? (
                   <tr>
                     <td colSpan={8} style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-                      Loading live transaction records...
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <RefreshCw size={16} className="spin" />
+                        <span>Loading live transaction records from isolated enclave...</span>
+                      </div>
                     </td>
                   </tr>
                 ) : filteredLiveTransactions.length === 0 ? (
                   <tr>
                     <td colSpan={8} style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-                      No transactions recorded in this isolated tenant database matching the filters.
+                      {hasActiveFilters ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
+                          <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                            No transactions match your current filters
+                          </div>
+                          <div style={{ fontSize: '0.8125rem' }}>
+                            Clear your search query or status/type filters to view all committed ledger records.
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={handleResetFilters}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                          >
+                            <RotateCcw size={13} />
+                            <span>Reset Filters</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem' }}>
+                          <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                            No transactions recorded in this isolated enclave yet
+                          </div>
+                          <div style={{ fontSize: '0.8125rem', maxWidth: '420px' }}>
+                            Open <strong>Billing Ledger</strong> from the sidebar to execute a new atomic transaction or seed a 5-transaction sample batch.
+                          </div>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ) : (
                   filteredLiveTransactions.map((tx) => (
-                    <tr key={tx.transactionId}>
+                    <tr key={tx.transactionId} style={{ transition: 'background-color 120ms ease' }}>
                       <td>
                         <span className="mono-text" style={{ fontWeight: 600, color: 'var(--primary)' }}>
                           {tx.transactionId}
@@ -301,11 +375,11 @@ export const Transactions: React.FC<TransactionsPageProps> = ({
                       </td>
                       <td>
                         <span style={{ fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
-                          ${tx.amountUsd.toLocaleString('en-US', { minimumFractionDigits: 2 })} {tx.currency}
+                          {formatUsd(tx.amountUsd)} {tx.currency}
                         </span>
                       </td>
                       <td>
-                        <Badge status={tx.status === 'COMMITTED' ? 'Completed' : tx.status === 'ROLLED_BACK' ? 'Failed' : 'Processing'} />
+                        <Badge status={getLiveBadgeStatus(tx.status)}>{tx.status}</Badge>
                       </td>
                       <td>
                         <span className="hash-snippet" title={tx.idempotencyKey}>
@@ -348,7 +422,20 @@ export const Transactions: React.FC<TransactionsPageProps> = ({
                 {filteredFallbackTransactions.length === 0 ? (
                   <tr>
                     <td colSpan={7} style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
-                      No transactions match current filters.
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
+                        <div>No transactions match current filters.</div>
+                        {hasActiveFilters && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={handleResetFilters}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                          >
+                            <RotateCcw size={13} />
+                            <span>Reset Filters</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ) : (
@@ -365,7 +452,7 @@ export const Transactions: React.FC<TransactionsPageProps> = ({
                       </td>
                       <td>
                         <span style={{ fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
-                          ${tx.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} {tx.currency}
+                          {formatUsd(tx.amount)} {tx.currency}
                         </span>
                       </td>
                       <td>
@@ -408,7 +495,7 @@ export const Transactions: React.FC<TransactionsPageProps> = ({
               <button
                 type="button"
                 className="pagination-btn"
-                disabled={currentPage === 1}
+                disabled={currentPage === 1 || isLoading}
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
               >
                 <ChevronLeft size={16} />
@@ -418,6 +505,7 @@ export const Transactions: React.FC<TransactionsPageProps> = ({
                 <button
                   key={num}
                   type="button"
+                  disabled={isLoading}
                   className={`pagination-btn ${currentPage === num ? 'active' : ''}`}
                   onClick={() => setCurrentPage(num)}
                 >
@@ -428,7 +516,7 @@ export const Transactions: React.FC<TransactionsPageProps> = ({
               <button
                 type="button"
                 className="pagination-btn"
-                disabled={currentPage === totalPages}
+                disabled={currentPage === totalPages || isLoading}
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
               >
                 <ChevronRight size={16} />
@@ -475,11 +563,11 @@ export const Transactions: React.FC<TransactionsPageProps> = ({
                 <div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Mutated Amount ({activeInspection.type})</div>
                   <div style={{ fontSize: '1.5rem', fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--text-main)', marginTop: '2px' }}>
-                    ${activeInspection.amountUsd.toLocaleString('en-US', { minimumFractionDigits: 2 })} <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-secondary)' }}>{activeInspection.currency}</span>
+                    {formatUsd(activeInspection.amountUsd)} <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-secondary)' }}>{activeInspection.currency}</span>
                   </div>
                 </div>
                 <div>
-                  <Badge status={activeInspection.status === 'COMMITTED' ? 'Completed' : 'Failed'} />
+                  <Badge status={getLiveBadgeStatus(activeInspection.status)}>{activeInspection.status}</Badge>
                 </div>
               </div>
 
@@ -508,7 +596,7 @@ export const Transactions: React.FC<TransactionsPageProps> = ({
                   <div>
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block' }}>Balance Before</span>
                     <span className="mono-text" style={{ fontWeight: 600, fontSize: '0.9375rem' }}>
-                      ${activeInspection.balanceBeforeUsd.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      {formatUsd(activeInspection.balanceBeforeUsd)}
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', color: 'var(--primary)', gap: '0.25rem' }}>
@@ -517,7 +605,7 @@ export const Transactions: React.FC<TransactionsPageProps> = ({
                   <div style={{ textAlign: 'right' }}>
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block' }}>Balance After</span>
                     <span className="mono-text" style={{ fontWeight: 700, fontSize: '0.9375rem', color: 'var(--success)' }}>
-                      ${activeInspection.balanceAfterUsd.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      {formatUsd(activeInspection.balanceAfterUsd)}
                     </span>
                   </div>
                 </div>
