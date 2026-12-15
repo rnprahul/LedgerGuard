@@ -44,6 +44,43 @@ interface OverviewProps {
 const formatUsd = (amount: number) =>
   `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+const formatAxisUsd = (value: number) => {
+  const abs = Math.abs(value);
+  const formatted = `$${abs.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  return value < 0 ? `-${formatted}` : formatted;
+};
+
+const formatChartDateShort = (isoDate: string) => {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  if (isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', timeZone: 'UTC' });
+};
+
+const formatChartDateFull = (isoDate: string) => {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  if (isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: '2-digit',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+};
+
+const TOOLTIP_CONTENT_STYLE: React.CSSProperties = {
+  backgroundColor: 'var(--bg-surface)',
+  borderRadius: '8px',
+  border: '1px solid var(--border-subtle)',
+  color: 'var(--text-main)',
+  boxShadow: 'var(--shadow-md)',
+};
+
+const TOOLTIP_LABEL_STYLE: React.CSSProperties = {
+  color: 'var(--text-main)',
+  fontWeight: 700,
+  marginBottom: '4px',
+};
+
 export const Overview: React.FC<OverviewProps> = ({
   tenants,
   transactions,
@@ -352,21 +389,17 @@ export const Overview: React.FC<OverviewProps> = ({
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
-                  <XAxis dataKey="date" stroke="#94a3b8" fontSize={12} tickLine={false} />
-                  <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={(v) => v >= 1000 ? `$${(v / 1000).toFixed(0)}k` : `$${v}`} />
+                  <XAxis dataKey="date" stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={formatChartDateShort} />
+                  <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={formatAxisUsd} />
                   <Tooltip 
+                    labelFormatter={(label) => formatChartDateFull(String(label))}
                     formatter={(val: number, name: string) => [formatUsd(val), name]}
-                    contentStyle={{ 
-                      backgroundColor: 'var(--bg-surface)', 
-                      borderRadius: '8px', 
-                      border: '1px solid var(--border-subtle)', 
-                      color: 'var(--text-main)',
-                      boxShadow: 'var(--shadow-md)' 
-                    }}
+                    contentStyle={TOOLTIP_CONTENT_STYLE}
+                    labelStyle={TOOLTIP_LABEL_STYLE}
                     itemStyle={{ color: 'var(--text-main)' }}
                   />
-                  <Area type="monotone" dataKey="inflowUsd" name="Inflows" stroke="#10b981" strokeWidth={2} dot={{ r: 4 }} fillOpacity={1} fill="url(#ovLiveInflow)" />
-                  <Area type="monotone" dataKey="outflowUsd" name="Outflows" stroke="#2563eb" strokeWidth={2} dot={{ r: 4 }} fillOpacity={1} fill="url(#ovLiveOutflow)" />
+                  <Area type="monotone" dataKey="inflowUsd" name="Inflow" stroke="#10b981" strokeWidth={2} dot={{ r: 4 }} fillOpacity={1} fill="url(#ovLiveInflow)" />
+                  <Area type="monotone" dataKey="outflowUsd" name="Outflow" stroke="#2563eb" strokeWidth={2} dot={{ r: 4 }} fillOpacity={1} fill="url(#ovLiveOutflow)" />
                 </AreaChart>
               ) : (
                 <AreaChart data={REVENUE_CHART_DATA} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
@@ -382,16 +415,11 @@ export const Overview: React.FC<OverviewProps> = ({
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
                   <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} tickLine={false} />
-                  <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={(v) => `$${v / 1000}k`} />
+                  <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={formatAxisUsd} />
                   <Tooltip 
-                    formatter={(val: number) => [`$${val.toLocaleString()}`, '']}
-                    contentStyle={{ 
-                      backgroundColor: 'var(--bg-surface)', 
-                      borderRadius: '8px', 
-                      border: '1px solid var(--border-subtle)', 
-                      color: 'var(--text-main)',
-                      boxShadow: 'var(--shadow-md)' 
-                    }}
+                    formatter={(val: number, name: string) => [formatUsd(val), name]}
+                    contentStyle={TOOLTIP_CONTENT_STYLE}
+                    labelStyle={TOOLTIP_LABEL_STYLE}
                     itemStyle={{ color: 'var(--text-main)' }}
                   />
                   <Area type="monotone" dataKey="enterpriseRevenue" name="Enterprise Tier" stroke="#2563eb" strokeWidth={2} fillOpacity={1} fill="url(#colorEnterprise)" />
@@ -438,17 +466,13 @@ export const Overview: React.FC<OverviewProps> = ({
               {hasLiveData && analytics && analytics.dailySeries.length > 0 ? (
                 <LineChart data={analytics.dailySeries} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
-                  <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} tickLine={false} />
+                  <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} tickLine={false} tickFormatter={formatChartDateShort} />
                   <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} allowDecimals={false} />
                   <Tooltip 
-                    formatter={(val: number) => [val.toLocaleString(), 'Committed Tx']}
-                    contentStyle={{ 
-                      backgroundColor: 'var(--bg-surface)', 
-                      borderRadius: '8px', 
-                      border: '1px solid var(--border-subtle)', 
-                      color: 'var(--text-main)',
-                      boxShadow: 'var(--shadow-md)' 
-                    }}
+                    labelFormatter={(label) => formatChartDateFull(String(label))}
+                    formatter={(val: number) => [`${val.toLocaleString()} tx`, 'Committed']}
+                    contentStyle={TOOLTIP_CONTENT_STYLE}
+                    labelStyle={TOOLTIP_LABEL_STYLE}
                     itemStyle={{ color: 'var(--text-main)' }}
                   />
                   <Line type="monotone" dataKey="txCount" name="Transactions" stroke="#7c3aed" strokeWidth={2.5} dot={{ r: 4 }} />
@@ -459,14 +483,9 @@ export const Overview: React.FC<OverviewProps> = ({
                   <XAxis dataKey="time" stroke="#94a3b8" fontSize={11} tickLine={false} />
                   <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} />
                   <Tooltip 
-                    formatter={(val: number, name: string) => [val.toLocaleString(), name === 'volume' ? 'Transactions' : name]}
-                    contentStyle={{ 
-                      backgroundColor: 'var(--bg-surface)', 
-                      borderRadius: '8px', 
-                      border: '1px solid var(--border-subtle)', 
-                      color: 'var(--text-main)',
-                      boxShadow: 'var(--shadow-md)' 
-                    }}
+                    formatter={(val: number, name: string) => [`${val.toLocaleString()} tx`, name === 'volume' ? 'Transactions' : name]}
+                    contentStyle={TOOLTIP_CONTENT_STYLE}
+                    labelStyle={TOOLTIP_LABEL_STYLE}
                     itemStyle={{ color: 'var(--text-main)' }}
                   />
                   <Line type="monotone" dataKey="volume" name="Verified Volume" stroke="#7c3aed" strokeWidth={2.5} dot={{ r: 3 }} />
@@ -530,31 +549,31 @@ export const Overview: React.FC<OverviewProps> = ({
               <tbody>
                 {hasLiveData && liveTransactions.length > 0 ? (
                   liveTransactions.map((tx) => (
-                    <tr key={tx.transactionId}>
+                    <tr key={tx.transactionId} style={{ transition: 'background-color 120ms ease' }}>
                       <td>
                         <span className="mono-text" style={{ fontWeight: 600, color: 'var(--primary)' }}>
                           {tx.transactionId}
                         </span>
                       </td>
                       <td>
-                        <div style={{ fontWeight: 600, fontSize: '0.8125rem' }}>{tx.counterparty}</div>
-                        <div className="mono-text" style={{ fontSize: '0.6875rem' }}>
+                        <div style={{ fontWeight: 600, fontSize: '0.8125rem', color: 'var(--text-main)' }}>{tx.counterparty}</div>
+                        <div className="mono-text" style={{ fontSize: '0.6875rem', color: 'var(--text-muted)' }}>
                           {tx.type} • {tx.tenantId}
                         </div>
                       </td>
                       <td>
-                        <span style={{ fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
+                        <span style={{ fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--text-main)' }}>
                           {formatUsd(tx.amountUsd)}
                         </span>
                       </td>
                       <td>
                         <Badge
                           status={
-                            tx.status === 'PENDING_ESCROW'
+                            tx.status === 'PENDING_ESCROW' || tx.status === 'PENDING'
                               ? 'Processing'
-                              : tx.status === 'SETTLED'
+                              : tx.status === 'SETTLED' || tx.status === 'COMMITTED'
                               ? 'Settled'
-                              : tx.status
+                              : 'Failed'
                           }
                         >
                           {tx.status}

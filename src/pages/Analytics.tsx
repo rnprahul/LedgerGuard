@@ -51,6 +51,43 @@ const TYPE_COLORS: Record<string, string> = {
 const formatUsd = (amount: number) =>
   `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+const formatAxisUsd = (value: number) => {
+  const abs = Math.abs(value);
+  const formatted = `$${abs.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  return value < 0 ? `-${formatted}` : formatted;
+};
+
+const formatChartDateShort = (isoDate: string) => {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  if (isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', timeZone: 'UTC' });
+};
+
+const formatChartDateFull = (isoDate: string) => {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  if (isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: '2-digit',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+};
+
+const TOOLTIP_CONTENT_STYLE: React.CSSProperties = {
+  backgroundColor: 'var(--bg-surface)',
+  borderRadius: '8px',
+  border: '1px solid var(--border-subtle)',
+  color: 'var(--text-main)',
+  boxShadow: 'var(--shadow-md)',
+};
+
+const TOOLTIP_LABEL_STYLE: React.CSSProperties = {
+  color: 'var(--text-main)',
+  fontWeight: 700,
+  marginBottom: '4px',
+};
+
 export const Analytics: React.FC = () => {
   const [range, setRange] = useState<AnalyticsRange>('30d');
   const [analytics, setAnalytics] = useState<FinancialAnalyticsResponse | null>(null);
@@ -112,6 +149,20 @@ export const Analytics: React.FC = () => {
         </div>
 
         <div className="page-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          {isLoading && analytics && (
+            <span
+              className="demo-pill-badge"
+              style={{
+                backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                borderColor: 'rgba(37, 99, 235, 0.25)',
+                color: 'var(--primary)',
+              }}
+            >
+              <RefreshCw size={12} className="spin" />
+              <span>Updating...</span>
+            </span>
+          )}
+
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -121,7 +172,7 @@ export const Analytics: React.FC = () => {
             title="Re-run MongoDB $facet aggregation pipeline"
           >
             <RefreshCw size={14} className={isLoading ? 'spin' : ''} />
-            <span>Refresh</span>
+            <span>{isLoading ? 'Updating...' : 'Refresh'}</span>
           </button>
 
           <div
@@ -166,7 +217,14 @@ export const Analytics: React.FC = () => {
       )}
 
       {hasLiveData && analytics ? (
-        <>
+        <div
+          style={{
+            position: 'relative',
+            opacity: isLoading ? 0.6 : 1,
+            pointerEvents: isLoading ? 'none' : 'auto',
+            transition: 'opacity 180ms ease',
+          }}
+        >
           {/* Live KPI Cards */}
           <div
             className="metrics-grid"
@@ -329,24 +387,24 @@ export const Analytics: React.FC = () => {
                       stroke="var(--border-subtle)"
                       vertical={false}
                     />
-                    <XAxis dataKey="date" stroke="#94a3b8" fontSize={12} tickLine={false} />
+                    <XAxis
+                      dataKey="date"
+                      stroke="#94a3b8"
+                      fontSize={12}
+                      tickLine={false}
+                      tickFormatter={formatChartDateShort}
+                    />
                     <YAxis
                       stroke="#94a3b8"
                       fontSize={12}
                       tickLine={false}
-                      tickFormatter={(v) =>
-                        v >= 1000 ? `$${(v / 1000).toFixed(0)}k` : `$${v}`
-                      }
+                      tickFormatter={formatAxisUsd}
                     />
                     <Tooltip
+                      labelFormatter={(label) => formatChartDateFull(String(label))}
                       formatter={(val: number, name: string) => [formatUsd(val), name]}
-                      contentStyle={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderRadius: '8px',
-                        border: '1px solid var(--border-subtle)',
-                        color: 'var(--text-main)',
-                        boxShadow: 'var(--shadow-md)',
-                      }}
+                      contentStyle={TOOLTIP_CONTENT_STYLE}
+                      labelStyle={TOOLTIP_LABEL_STYLE}
                       itemStyle={{ color: 'var(--text-main)' }}
                     />
                     <Legend
@@ -356,7 +414,7 @@ export const Analytics: React.FC = () => {
                     <Area
                       type="monotone"
                       dataKey="inflowUsd"
-                      name="Inflows (Credit / Settlement)"
+                      name="Inflow"
                       stroke="#10b981"
                       strokeWidth={2.5}
                       dot={{ r: 4, fill: '#10b981' }}
@@ -366,12 +424,22 @@ export const Analytics: React.FC = () => {
                     <Area
                       type="monotone"
                       dataKey="outflowUsd"
-                      name="Outflows (Charge / Escrow)"
+                      name="Outflow"
                       stroke="#2563eb"
                       strokeWidth={2.5}
                       dot={{ r: 4, fill: '#2563eb' }}
                       fillOpacity={1}
                       fill="url(#liveOutflowGrad)"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="netUsd"
+                      name="Net Cash Flow"
+                      stroke="#7c3aed"
+                      strokeWidth={2}
+                      strokeDasharray="4 4"
+                      dot={{ r: 3, fill: '#7c3aed' }}
+                      fill="none"
                     />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -422,13 +490,8 @@ export const Analytics: React.FC = () => {
                     </Pie>
                     <Tooltip
                       formatter={(val: number, name: string) => [formatUsd(val), name]}
-                      contentStyle={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderRadius: '8px',
-                        border: '1px solid var(--border-subtle)',
-                        color: 'var(--text-main)',
-                        boxShadow: 'var(--shadow-md)',
-                      }}
+                      contentStyle={TOOLTIP_CONTENT_STYLE}
+                      labelStyle={TOOLTIP_LABEL_STYLE}
                       itemStyle={{ color: 'var(--text-main)' }}
                     />
                   </PieChart>
@@ -526,19 +589,12 @@ export const Analytics: React.FC = () => {
                       stroke="#94a3b8"
                       fontSize={12}
                       tickLine={false}
-                      tickFormatter={(v) =>
-                        v >= 1000 ? `$${(v / 1000).toFixed(0)}k` : `$${v}`
-                      }
+                      tickFormatter={formatAxisUsd}
                     />
                     <Tooltip
                       formatter={(val: number) => [formatUsd(val), 'Total Volume']}
-                      contentStyle={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderRadius: '8px',
-                        border: '1px solid var(--border-subtle)',
-                        color: 'var(--text-main)',
-                        boxShadow: 'var(--shadow-md)',
-                      }}
+                      contentStyle={TOOLTIP_CONTENT_STYLE}
+                      labelStyle={TOOLTIP_LABEL_STYLE}
                       itemStyle={{ color: 'var(--text-main)' }}
                     />
                     <Bar dataKey="totalAmountUsd" name="Volume (USD)" radius={[4, 4, 0, 0]}>
@@ -586,7 +642,7 @@ export const Analytics: React.FC = () => {
                       <th>#</th>
                       <th>Counterparty</th>
                       <th>Tx Count</th>
-                      <th>Total Volume</th>
+                      <th>Volume & Share</th>
                       <th>Last Activity</th>
                     </tr>
                   </thead>
@@ -601,41 +657,80 @@ export const Analytics: React.FC = () => {
                         </td>
                       </tr>
                     ) : (
-                      analytics.topCounterparties.map((cp, index) => (
-                        <tr key={cp.counterparty}>
-                          <td className="mono-text" style={{ fontWeight: 700, color: 'var(--text-muted)' }}>
-                            {index + 1}
-                          </td>
-                          <td>
-                            <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-                              {cp.counterparty}
-                            </div>
-                          </td>
-                          <td>
-                            <span className="mono-text" style={{ fontWeight: 600 }}>
-                              {cp.count}
-                            </span>
-                          </td>
-                          <td>
-                            <span
-                              className="mono-text"
-                              style={{ fontWeight: 700, color: 'var(--primary)' }}
-                            >
-                              {formatUsd(cp.totalVolumeUsd)}
-                            </span>
-                          </td>
-                          <td className="mono-text" style={{ fontSize: '0.72rem' }}>
-                            {new Date(cp.lastTxAt).toLocaleDateString()}
-                          </td>
-                        </tr>
-                      ))
+                      analytics.topCounterparties.map((cp, index) => {
+                        const shareBase =
+                          analytics.kpis.grossVolumeUsd > 0
+                            ? analytics.kpis.grossVolumeUsd
+                            : analytics.topCounterparties.reduce((s, item) => s + item.totalVolumeUsd, 0);
+                        const sharePct =
+                          shareBase > 0
+                            ? Math.min(100, (cp.totalVolumeUsd / shareBase) * 100)
+                            : 0;
+
+                        return (
+                          <tr key={cp.counterparty}>
+                            <td className="mono-text" style={{ fontWeight: 700, color: 'var(--text-muted)' }}>
+                              {index + 1}
+                            </td>
+                            <td>
+                              <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                                {cp.counterparty}
+                              </div>
+                            </td>
+                            <td>
+                              <span className="mono-text" style={{ fontWeight: 600 }}>
+                                {cp.count}
+                              </span>
+                            </td>
+                            <td style={{ minWidth: '165px' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '0.5rem', marginBottom: '4px' }}>
+                                <span
+                                  className="mono-text"
+                                  style={{ fontWeight: 700, color: 'var(--primary)' }}
+                                >
+                                  {formatUsd(cp.totalVolumeUsd)}
+                                </span>
+                                <span className="mono-text" style={{ fontSize: '0.6875rem', color: 'var(--text-muted)' }}>
+                                  {sharePct.toFixed(1)}%
+                                </span>
+                              </div>
+                              <div
+                                style={{
+                                  width: '100%',
+                                  height: '5px',
+                                  backgroundColor: 'var(--bg-surface-alt)',
+                                  borderRadius: '999px',
+                                  overflow: 'hidden',
+                                  border: '1px solid var(--border-subtle)',
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    width: `${sharePct}%`,
+                                    height: '100%',
+                                    backgroundColor: 'var(--primary)',
+                                    borderRadius: '999px',
+                                  }}
+                                />
+                              </div>
+                            </td>
+                            <td className="mono-text" style={{ fontSize: '0.72rem' }}>
+                              {new Date(cp.lastTxAt).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: '2-digit',
+                                year: 'numeric',
+                              })}
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
               </div>
             </div>
           </div>
-        </>
+        </div>
       ) : (
         <>
           {/* Simulated Fallback KPI Highlights */}
